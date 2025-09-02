@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>课表格式转换工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- 配置Tailwind自定义颜色 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#165DFF',
+                        success: '#52C41A',
+                        danger: '#FF4D4F',
+                        neutral: '#F5F7FA',
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .shadow-soft {
+                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            }
+            .transition-custom {
+                transition: all 0.3s ease;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 顶部导航 -->
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-4 flex justify-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-calendar-check-o text-primary text-2xl"></i>
+                <h1 class="text-xl md:text-2xl font-bold text-gray-800">课表格式转换工具</h1>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要内容 -->
+    <main class="container mx-auto px-4 py-8 md:py-16">
+        <!-- 简化的介绍部分 -->
+        <section class="text-center mb-8 max-w-2xl mx-auto">
+            <h2 class="text-[clamp(1.5rem,3vw,2rem)] font-bold text-gray-800">课表转CSV格式</h2>
+        </section>
+
+        <!-- 上传区域 -->
+        <section class="max-w-md mx-auto">
+            <div id="upload-container" class="bg-white rounded-xl shadow-soft p-6 md:p-8 transition-custom hover:shadow-lg">
+                <div id="drop-area" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center transition-custom hover:border-primary/70 hover:bg-primary/5 cursor-pointer">
+                    <i class="fa fa-cloud-upload text-5xl text-primary/70 mb-4"></i>
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4">拖放Excel文件到此处</h3>
+                    <label class="inline-block bg-primary text-white px-6 py-3 rounded-lg font-medium transition-custom hover:bg-primary/90 cursor-pointer">
+                        <i class="fa fa-file-excel-o mr-2"></i>选择文件
+                        <input type="file" id="file-input" accept=".xls,.xlsx" class="hidden">
+                    </label>
+                    <p class="text-xs text-gray-400 mt-4">支持 .xls 和 .xlsx 格式，输出为 CSV</p>
+                </div>
+                
+                <div id="file-info" class="hidden mt-6 p-4 bg-neutral rounded-lg">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center">
+                            <i class="fa fa-file-excel-o text-success text-xl mr-3"></i>
+                            <div>
+                                <p id="file-name" class="font-medium text-gray-800 truncate max-w-[200px] md:max-w-[300px]"></p>
+                                <p id="file-size" class="text-sm text-gray-500"></p>
+                            </div>
+                        </div>
+                        <button id="remove-file" class="text-gray-400 hover:text-danger transition-custom">
+                            <i class="fa fa-times-circle text-xl"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="mt-6 text-center">
+                    <button id="convert-btn" class="bg-primary text-white px-8 py-3 rounded-lg font-medium transition-custom hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        <i class="fa fa-magic mr-2"></i>开始转换
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 转换进度 -->
+            <div id="progress-container" class="hidden mt-6 bg-white rounded-xl shadow-soft p-6">
+                <div class="text-center mb-4">
+                    <i class="fa fa-cog fa-spin text-2xl text-primary mb-2"></i>
+                    <p id="progress-text" class="text-gray-600">正在处理...</p>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div id="progress-bar" class="bg-primary h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- 转换结果 -->
+            <div id="result-container" class="hidden mt-6 bg-white rounded-xl shadow-soft p-6">
+                <div id="success-result" class="hidden">
+                    <div class="text-center mb-4">
+                        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success/10 text-success mb-2">
+                            <i class="fa fa-check text-xl"></i>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-800">转换成功</h3>
+                    </div>
+                    
+                    <div class="border-t pt-4 mb-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-neutral rounded-lg p-3 text-center">
+                                <p class="text-xs text-gray-500">原始课程</p>
+                                <p id="original-count" class="text-lg font-semibold text-gray-800">0</p>
+                            </div>
+                            <div class="bg-neutral rounded-lg p-3 text-center">
+                                <p class="text-xs text-gray-500">有效课程</p>
+                                <p id="valid-count" class="text-lg font-semibold text-gray-800">0</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="text-center flex flex-col sm:flex-row gap-3 justify-center">
+                        <button id="download-btn" class="bg-success text-white px-6 py-2 rounded-lg font-medium transition-custom hover:bg-success/90">
+                            <i class="fa fa-download mr-1"></i>下载CSV
+                        </button>
+                        <button id="new-conversion-btn" class="border border-gray-300 text-gray-700 px-6 py-2 rounded-lg font-medium transition-custom hover:bg-gray-50">
+                            <i class="fa fa-refresh mr-1"></i>重新转换
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="error-result" class="hidden">
+                    <div class="text-center mb-4">
+                        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-danger/10 text-danger mb-2">
+                            <i class="fa fa-exclamation-triangle text-xl"></i>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-800">转换失败</h3>
+                        <p id="error-message" class="text-gray-600 text-sm mt-1">处理文件时出现错误</p>
+                    </div>
+                    
+                    <div class="text-center">
+                        <button id="retry-btn" class="bg-primary text-white px-6 py-2 rounded-lg font-medium transition-custom hover:bg-primary/90">
+                            <i class="fa fa-refresh mr-1"></i>重试
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t mt-12 py-4">
+        <div class="container mx-auto px-4 text-center text-gray-500 text-xs">
+            <p>© 2023 课表格式转换工具</p>
+        </div>
+    </footer>
+
+    <script>
+        // DOM元素
+        const dropArea = document.getElementById('drop-area');
+        const fileInput = document.getElementById('file-input');
+        const fileInfo = document.getElementById('file-info');
+        const fileName = document.getElementById('file-name');
+        const fileSize = document.getElementById('file-size');
+        const removeFile = document.getElementById('remove-file');
+        const convertBtn = document.getElementById('convert-btn');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const resultContainer = document.getElementById('result-container');
+        const successResult = document.getElementById('success-result');
+        const errorResult = document.getElementById('error-result');
+        const errorMessage = document.getElementById('error-message');
+        const downloadBtn = document.getElementById('download-btn');
+        const newConversionBtn = document.getElementById('new-conversion-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        const originalCount = document.getElementById('original-count');
+        const validCount = document.getElementById('valid-count');
+        
+        // 全局变量
+        let selectedFile = null;
+        let convertedCsvData = null;
+        let conversionStats = {
+            original: 0,
+            valid: 0,
+            removed: 0
+        };
+        
+        // 事件监听 - 文件拖放
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, preventDefaults, false);
+        });
+        
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, highlight, false);
+        });
+        
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, unhighlight, false);
+        });
+        
+        function highlight() {
+            dropArea.classList.add('border-primary');
+            dropArea.classList.add('bg-primary/10');
+        }
+        
+        function unhighlight() {
+            dropArea.classList.remove('border-primary');
+            dropArea.classList.remove('bg-primary/10');
+        }
+        
+        dropArea.addEventListener('drop', handleDrop, false);
+        
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const file = dt.files[0];
+            
+            if (file) {
+                handleFiles(file);
+            }
+        }
+        
+        // 事件监听 - 文件选择
+        fileInput.addEventListener('change', function() {
+            if (this.files.length > 0) {
+                handleFiles(this.files[0]);
+            }
+        });
+        
+        dropArea.addEventListener('click', function() {
+            fileInput.click();
+        });
+        
+        // 处理选中的文件
+        function handleFiles(file) {
+            // 检查文件类型
+            if (!file.name.endsWith('.xls') && !file.name.endsWith('.xlsx')) {
+                showError('请上传Excel格式的文件（.xls 或 .xlsx）');
+                return;
+            }
+            
+            selectedFile = file;
+            
+            // 显示文件信息
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            fileInfo.classList.remove('hidden');
+            
+            // 启用转换按钮
+            convertBtn.disabled = false;
+        }
+        
+        // 移除文件
+        removeFile.addEventListener('click', function() {
+            selectedFile = null;
+            fileInput.value = '';
+            fileInfo.classList.add('hidden');
+            convertBtn.disabled = true;
+        });
+        
+        // 开始转换
+        convertBtn.addEventListener('click', startConversion);
+        
+        // 重试转换
+        retryBtn.addEventListener('click', startConversion);
+        
+        // 新的转换
+        newConversionBtn.addEventListener('click', resetConversion);
+        
+        // 重置转换
+        function resetConversion() {
+            selectedFile = null;
+            fileInput.value = '';
+            fileInfo.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            convertBtn.disabled = false;
+        }
+        
+        // 开始转换过程
+        function startConversion() {
+            if (!selectedFile) return;
+            
+            // 显示进度条
+            progressContainer.classList.remove('hidden');
+            resultContainer.classList.add('hidden');
+            progressBar.style.width = '0%';
+            progressText.textContent = '正在读取文件...';
+            
+            // 读取文件
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    // 解析Excel文件
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    // 更新进度
+                    updateProgress(30, '正在解析数据...');
+                    
+                    // 获取第一个工作表
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // 转换为JSON
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                    conversionStats.original = jsonData.length;
+                    
+                    // 更新进度
+                    updateProgress(50, '正在转换格式...');
+                    
+                    // 处理数据
+                    const processedData = processScheduleData(jsonData);
+                    
+                    // 计算统计信息
+                    conversionStats.valid = processedData.length;
+                    conversionStats.removed = conversionStats.original - conversionStats.valid;
+                    
+                    // 更新进度
+                    updateProgress(80, '正在生成CSV...');
+                    
+                    // 创建CSV数据
+                    const csvHeaders = ['课程名称', '星期', '开始节数', '结束节数', '老师', '地点', '周数'];
+                    let csvContent = csvHeaders.join(',') + '\n';
+                    
+                    processedData.forEach(row => {
+                        const values = csvHeaders.map(header => {
+                            const value = row[header] || '';
+                            // 处理包含逗号或引号的值
+                            if (typeof value === 'string' && (value.includes(',') || value.includes('"'))) {
+                                return `"${value.replace(/"/g, '""')}"`;
+                            }
+                            return value;
+                        });
+                        csvContent += values.join(',') + '\n';
+                    });
+                    
+                    convertedCsvData = csvContent;
+                    
+                    // 更新进度
+                    updateProgress(100, '转换完成！');
+                    
+                    // 显示结果
+                    setTimeout(showSuccessResult, 500);
+                    
+                } catch (error) {
+                    console.error('转换错误:', error);
+                    showError('处理文件时出错: ' + error.message);
+                }
+            };
+            
+            reader.onerror = function() {
+                showError('读取文件时出错，请尝试其他文件');
+            };
+            
+            reader.readAsArrayBuffer(selectedFile);
+        }
+        
+        // 更新进度
+        function updateProgress(percentage, text) {
+            progressBar.style.width = percentage + '%';
+            progressText.textContent = text;
+        }
+        
+        // 显示成功结果
+        function showSuccessResult() {
+            progressContainer.classList.add('hidden');
+            resultContainer.classList.remove('hidden');
+            successResult.classList.remove('hidden');
+            errorResult.classList.add('hidden');
+            
+            // 更新统计信息
+            originalCount.textContent = conversionStats.original;
+            validCount.textContent = conversionStats.valid;
+        }
+        
+        // 显示错误信息
+        function showError(message) {
+            progressContainer.classList.add('hidden');
+            resultContainer.classList.remove('hidden');
+            successResult.classList.add('hidden');
+            errorResult.classList.remove('hidden');
+            errorMessage.textContent = message;
+        }
+        
+        // 下载转换后的CSV文件
+        downloadBtn.addEventListener('click', function() {
+            if (convertedCsvData) {
+                // 获取原始文件名（不含扩展名）
+                const originalName = selectedFile.name.replace(/\.(xls|xlsx)$/, '');
+                const newFileName = originalName + '_转换后.csv';
+                
+                // 创建Blob并下载
+                const blob = new Blob([convertedCsvData], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', newFileName);
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        });
+        
+        // 处理课表数据
+        function processScheduleData(data) {
+            return data
+                .map(item => {
+                    // 提取星期
+                    const weekday = extractWeekday(item['时间']);
+                    
+                    // 提取节数
+                    const [startClass, endClass] = extractClassNumbers(item['时间']);
+                    
+                    // 提取周数
+                    const weeks = item['开始周'] && item['结束周'] 
+                        ? `${item['开始周']}-${item['结束周']}` 
+                        : null;
+                    
+                    // 构建转换后的数据
+                    return {
+                        '课程名称': item['课程名称'] || '',
+                        '星期': weekday,
+                        '开始节数': startClass,
+                        '结束节数': endClass,
+                        '老师': item['任课教师'] || '',
+                        '地点': item['上课地点'] || '',
+                        '周数': weeks
+                    };
+                })
+                // 过滤掉有缺失值的行
+                .filter(item => 
+                    item['星期'] !== null && 
+                    item['开始节数'] !== null && 
+                    item['结束节数'] !== null && 
+                    item['周数'] !== null
+                );
+        }
+        
+        // 从时间字符串中提取星期
+        function extractWeekday(timeStr) {
+            if (typeof timeStr !== 'string') return null;
+            
+            const weekdayMap = {
+                '星期一': 1,
+                '星期二': 2,
+                '星期三': 3,
+                '星期四': 4,
+                '星期五': 5,
+                '星期六': 6,
+                '星期日': 7
+            };
+            
+            const match = timeStr.match(/星期[一二三四五六日]/);
+            return match ? weekdayMap[match[0]] : null;
+        }
+        
+        // 从时间字符串中提取节数
+        function extractClassNumbers(timeStr) {
+            if (typeof timeStr !== 'string') return [null, null];
+            
+            // 匹配数字，忽略"上午"、"下午"、"晚上"前缀
+            const matches = timeStr.match(/(?:上午|下午|晚上)?(\d+)/g);
+            
+            if (!matches || matches.length === 0) return [null, null];
+            
+            // 提取数字并转换为整数
+            const numbers = matches
+                .map(match => parseInt(match.replace(/[^\d]/g, ''), 10))
+                .filter(num => !isNaN(num));
+            
+            if (numbers.length === 0) return [null, null];
+            
+            // 确定开始和结束节数
+            const start = Math.min(...numbers);
+            const end = Math.max(...numbers);
+            
+            return [start, end];
+        }
+        
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+    </script>
+</body>
+</html>
